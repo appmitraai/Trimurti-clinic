@@ -34,7 +34,14 @@ label{font-size:14px;font-weight:600}.btn{padding:12px 16px;border:0;border-radi
 <script>
 /* ===== SETUP: paste your Firebase web config here to make it LIVE for all patients.
    Leave null = demo mode (data only on this phone's browser). ===== */
-const FB = null; // e.g. {apiKey:"...",authDomain:"...",projectId:"..."}
+const FB = {
+  apiKey: "AIzaSyCktywiqISfeDG2XuzvDORpZjq763Y8phE",
+  authDomain: "trimurti-clinic-71bb4.firebaseapp.com",
+  projectId: "trimurti-clinic-71bb4",
+  storageBucket: "trimurti-clinic-71bb4.firebasestorage.app",
+  messagingSenderId: "893562147272",
+  appId: "1:893562147272:web:ef8be78675df4dee2170fd"
+};
 
 var ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const SL=[{id:1,s:10,e:13},{id:2,s:19,e:22}], MAX=45, RES=[6,11,16,21,26,31,36,41], MIN_PER=4;

@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isStaff() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid));
+    }
+
+    // Patient can only APPEND one waiting number; nothing existing can change.
+    function validAppend(o, n) {
+      let k = o.items.size();
+      return n.keys().hasOnly(['items', 'last'])
+        && n.items.size() == k + 1
+        && n.items[0:k] == o.items
+        && n.items[k].keys().hasOnly(['n', 's'])
+        && n.items[k].s == 'w'
+        && n.items[k].n == n.last
+        && n.last <= 45
+        && !(n.last in [6,11,16,21,26,31,36,41])
+        && (n.last == o.last + 1
+            || (n.last == o.last + 2 && (o.last + 1) in [6,11,16,21,26,31,36,41]));
+    }
+
+    // Public queue: only numbers and status (no names / mobiles)
+    match /q/{k} {
+      allow read: if true;
+      allow create: if isStaff() || (
+        k.matches('^20[0-9]{2}-[0-9]{2}-[0-9]{2}_[12]$')
+        && request.resource.data.keys().hasOnly(['items', 'last'])
+        && request.resource.data.items.size() == 1
+        && request.resource.data.last == 1
+        && request.resource.data.items[0].n == 1
+        && request.resource.data.items[0].s == 'w'
+        && request.resource.data.items[0].keys().hasOnly(['n', 's']));
+      allow update: if isStaff() || validAppend(resource.data, request.resource.data);
+      allow delete: if isStaff();
+    }
+
+    // Private patient details: patients can only create, never read; staff only read
+    match /pd/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() || (
+        request.resource.data.keys().hasOnly(['key', 'n', 'nm', 'mb', 'r', 'dv'])
+        && request.resource.data.nm is string
+        && request.resource.data.nm.size() > 0 && request.resource.data.nm.size() <= 60
+        && request.resource.data.mb is string
+        && request.resource.data.mb.matches('^[0-9]{10}$')
+        && request.resource.data.r is bool
+        && request.resource.data.dv is string
+        && request.resource.data.n is int
+        && id == request.resource.data.key + '_' + string(request.resource.data.n)
+        && getAfter(/databases/$(database)/documents/q/$(request.resource.data.key)).data.last
+             == request.resource.data.n);
+      allow update, delete: if isStaff();
+    }
+
+    match /meta/{id} {
+      allow read: if true;
+      allow write: if isStaff();
+    }
+
+    match /staff/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isStaff());
+      allow write: if isStaff();
+    }
+  }
+}
