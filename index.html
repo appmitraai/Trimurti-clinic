@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trimurti Clinic</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<style>
+:root{--c:#0f766e;--bg:#f0fdfa;--t:#12312e;--card:#fff;--bd:#cdeae6}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1f1e;--t:#e6f6f4;--card:#16302e;--bd:#25504c;--c:#2dd4bf}}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--t)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--c);color:#fff;position:sticky;top:0;z-index:5}
+@media(prefers-color-scheme:dark){header{color:#06201e}}
+header h1{font-size:18px;margin:0;flex:1}header button{background:none;border:0;color:inherit;font-size:26px}
+main{max-width:480px;margin:auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:14px}
+.big{display:block;width:100%;padding:20px;font-size:18px;font-weight:600;border:0;border-radius:14px;background:var(--c);color:#fff;margin-bottom:14px}
+@media(prefers-color-scheme:dark){.big{color:#06201e}}
+.big:disabled{opacity:.4}.ghost{background:none;border:1px solid var(--c);color:var(--c);padding:8px 12px;border-radius:10px}
+input,select,textarea{width:100%;padding:12px;font-size:16px;border:1px solid var(--bd);border-radius:10px;margin:6px 0 12px;background:var(--card);color:var(--t)}
+label{font-size:14px;font-weight:600}.btn{padding:12px 16px;border:0;border-radius:10px;background:var(--c);color:#fff;font-size:16px}
+@media(prefers-color-scheme:dark){.btn{color:#06201e}}
+.warn{background:#fef3c7;color:#78350f;border-radius:10px;padding:12px;margin-bottom:14px}
+.num{font-size:56px;font-weight:800;color:var(--c);text-align:center}.sm{font-size:13px;opacity:.75}
+.row{display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--bd)}.row b{min-width:34px}.row span{flex:1}
+.done{opacity:.45;text-decoration:line-through}
+#lg{font-size:14px!important;font-weight:700;border:1.5px solid currentColor!important;border-radius:20px;padding:6px 12px}
+#drawer{position:fixed;inset:0 30% 0 0;background:var(--card);padding:20px;transform:translateX(-105%);transition:.2s;z-index:9;box-shadow:2px 0 12px #0004}
+#drawer.o{transform:none}#drawer button{display:block;width:100%;text-align:left;padding:14px 0;border:0;background:none;color:var(--t);font-size:17px;border-bottom:1px solid var(--bd)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}.tabs .on{background:var(--c);color:#fff}
+</style></head><body>
+<header><button onclick="drawer.classList.toggle('o')" aria-label="menu">☰</button><h1 id="ttl"></h1><button id="lg" onclick="toggleLang()"></button></header>
+<div id="drawer"></div><main id="app"></main>
+<script>
+/* ===== SETUP: paste your Firebase web config here to make it LIVE for all patients.
+   Leave null = demo mode (data only on this phone's browser). ===== */
+const FB={
+  apiKey: "AIzaSyCktywiqISfeDG2XuzvDORpZjq763Y8phE",
+  authDomain: "trimurti-clinic-71bb4.firebaseapp.com",
+  projectId: "trimurti-clinic-71bb4",
+  storageBucket: "trimurti-clinic-71bb4.firebasestorage.app",
+  messagingSenderId: "893562147272",
+  appId: "1:893562147272:web:ef8be78675df4dee2170fd"
+};
+// e.g. {apiKey:"...",authDomain:"...",projectId:"..."}
+
+var ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const SL=[{id:1,s:10,e:13},{id:2,s:19,e:22}], MAX=45, RES=[6,11,16,21,26,31,36,41], MIN_PER=4;
+const endOf=k=>{const [y,m,d]=k.date.split('-');return new Date(+y,+m-1,+d,SL.find(s=>s.id==k.sid).e)};
+let lang=localStorage.lang||'hi', db=null, me=null, view='home', tks=JSON.parse(localStorage.tks||'[]').filter(k=>endOf(k)>new Date());
+const D={
+en:{clinic:'Trimurti Clinic',welcome:'Welcome',chk:'Click here for checkup',stat:'Check current patient number status',lang:'हिन्दी',login:'Admin Login',logout:'Logout',home:'Home',back:'← Back',name:'Patient name',mob:'Mobile number (10 digits)',seen:'Treated at this clinic within last 7 days?',yes:'Yes',no:'No',slot:'Choose slot',book:'Book appointment',full:'Slot is full. Please choose the next slot if available.',closed:'Clinic closed',none:'No slot open for booking right now.',bad:'Enter valid name and 10-digit mobile.',dup:'This patient (same name and mobile) is already booked on this phone for this slot. To add another person, enter their different name.',conf:(n,d,tm,m)=>`Your appointment is confirmed at No. ${n} on ${d}. Your turn is expected ${m<720?'in about '+(m<60?m+' min':Math.floor(m/60)+' hr '+m%60+' min')+', ':''}at approx. ${tm}. ${m<=15?'Your turn is near, please reach the clinic immediately.':'Please reach 15 minutes before your time to avoid rush.'}`,your:'Your number',cur:'Now running',ahead:'Patients ahead of you',nonow:'—',treated:'You have been treated. Thank you!',notk:'No active appointment. Book a checkup first.',uid:'User ID',pw:'Password',go:'Login',wrong:'Wrong ID or password',queue:'Queue',notice:'Messages',users:'Users',pending:'Waiting',treat:'Treated',tdone:'Treated list',ntxt:'Message shown on home screen',save:'Save',closeTitle:'Close clinic (dates)',from:'From',to:'To',cmsg:'Message for patients',add:'Add closure',del:'Delete',newu:'Register new user',saved:'Saved',time:'Slots: 10 AM–1 PM & 7–10 PM',empty:'No patients yet',reuse:'User added',lim:'Limit reached: maximum 3 bookings per phone for one slot.',can:'Cancel',cx:'Cancelled',sure:'Cancel this booking?',resv:'Reserved',uhint:'User ID: 3–20 letters/numbers. Password: minimum 6 characters.',booked:'Booked',ins:'Instructions',rules:['Patients will be treated as per queue and as per availability.','The time mentioned is approximate and can vary as per the doctor\'s availability.','Emergency patients will be treated on priority basis.','Please reach the clinic 15 minutes before your approximate time and tell the reception your name and number.','If you are not present when your number is called, you may be skipped and called again later.','Please bring your previous prescription and reports, especially if you were treated in the last 7 days.','Booking is valid only for the selected date and slot. Check the current number status before leaving home.']},
+hi:{clinic:'त्रिमूर्ति क्लिनिक',welcome:'स्वागत है',chk:'चेकअप के लिए यहाँ क्लिक करें',stat:'वर्तमान मरीज़ नंबर की स्थिति देखें',lang:'English',login:'एडमिन लॉगिन',logout:'लॉगआउट',home:'होम',back:'← वापस',name:'मरीज़ का नाम',mob:'मोबाइल नंबर (10 अंक)',seen:'क्या पिछले 7 दिनों में इस क्लिनिक में इलाज हुआ है?',yes:'हाँ',no:'नहीं',slot:'स्लॉट चुनें',book:'अपॉइंटमेंट बुक करें',full:'स्लॉट भर गया है। कृपया अगला स्लॉट उपलब्ध हो तो चुनें।',closed:'क्लिनिक बंद है',none:'अभी कोई स्लॉट बुकिंग के लिए खुला नहीं है।',bad:'सही नाम और 10 अंकों का मोबाइल नंबर डालें।',dup:'इसी नाम और मोबाइल से इस स्लॉट में अपॉइंटमेंट पहले से है। दूसरे व्यक्ति के लिए उसका अलग नाम डालें।',conf:(n,d,tm,m)=>`आपका अपॉइंटमेंट नंबर ${n} पर ${d} को कन्फर्म हो गया है। आपका नंबर ${m<720?'लगभग '+(m<60?m+' मिनट':Math.floor(m/60)+' घंटा '+m%60+' मिनट')+' में, ':''}लगभग ${tm} बजे आएगा। ${m<=15?'आपका नंबर नज़दीक है, कृपया तुरंत क्लिनिक पहुँचें।':'भीड़ से बचने के लिए कृपया अपने समय से 15 मिनट पहले पहुँचें।'}`,your:'आपका नंबर',cur:'अभी चल रहा नंबर',ahead:'आपसे पहले मरीज़',nonow:'—',treated:'आपका इलाज हो चुका है। धन्यवाद!',notk:'कोई चालू अपॉइंटमेंट नहीं है। पहले चेकअप के लिए बुकिंग करें।',uid:'यूज़र आईडी',pw:'पासवर्ड',go:'लॉगिन',wrong:'आईडी या पासवर्ड गलत है',queue:'क्यू',notice:'संदेश',users:'यूज़र',pending:'प्रतीक्षा में',treat:'इलाज हुआ',tdone:'इलाज हुए मरीज़',ntxt:'होम स्क्रीन पर दिखने वाला संदेश',save:'सेव करें',closeTitle:'क्लिनिक बंद (तारीखें)',from:'से',to:'तक',cmsg:'मरीज़ों के लिए संदेश',add:'बंदी जोड़ें',del:'हटाएँ',newu:'नया यूज़र जोड़ें',saved:'सेव हो गया',time:'स्लॉट: सुबह 10–1 और शाम 7–10',empty:'अभी कोई मरीज़ नहीं',reuse:'यूज़र जुड़ गया',lim:'सीमा पूरी: एक स्लॉट में एक फ़ोन से अधिकतम 3 बुकिंग ही हो सकती हैं।',can:'रद्द',cx:'रद्द की गई',sure:'यह बुकिंग रद्द करें?',resv:'आरक्षित',uhint:'यूज़र आईडी: 3–20 अक्षर/अंक। पासवर्ड: कम से कम 6 अक्षर।',booked:'बुक',ins:'निर्देश',rules:['मरीज़ों का इलाज क्रम (queue) और उपलब्धता के अनुसार किया जाएगा।','बताया गया समय अनुमानित है और डॉक्टर की उपलब्धता के अनुसार बदल सकता है।','इमरजेंसी मरीज़ों का इलाज प्राथमिकता के आधार पर किया जाएगा।','कृपया अपने अनुमानित समय से 15 मिनट पहले क्लिनिक पहुँचें और रिसेप्शन पर अपना नाम व नंबर बताएँ।','आपका नंबर पुकारे जाने पर आप मौजूद न हों तो आपको छोड़कर बाद में दोबारा बुलाया जा सकता है।','कृपया अपनी पुरानी पर्ची और रिपोर्ट साथ लाएँ, खासकर यदि पिछले 7 दिनों में इलाज हुआ हो।','बुकिंग केवल चुनी हुई तारीख़ और स्लॉट के लिए मान्य है। घर से निकलने से पहले वर्तमान नंबर की स्थिति देख लें।']}};
+const DV=localStorage.dv||(localStorage.dv=Math.random().toString(36).slice(2,10));
+const insHtml=()=>`<div class="card" style="margin-top:14px"><b>📋 ${t('ins')}</b><ol style="padding-left:20px;margin:8px 0 0;font-size:14px;line-height:1.5">${t('rules').map(r=>`<li>${r}</li>`).join('')}</ol></div>`;
+const t=k=>D[lang][k], esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=h=>{h=Math.round(h*60);let H=Math.floor(h/60)%24,M=h%60,ap=H>=12?'PM':'AM';return (H%12||12)+':'+String(M).padStart(2,'0')+' '+ap};
+const slotName=sl=>fmt(sl.s)+' – '+fmt(sl.e);
+
+/* ---- storage + auth: secure Firebase if FB is set, else this-browser demo ---- */
+let auth=null;
+if(FB){firebase.initializeApp(FB);db=firebase.firestore();auth=firebase.auth();auth.setPersistence(firebase.auth.Auth.Persistence.SESSION)}
+const EM=id=>id.toLowerCase()+'@trimurticlinic.app';
+const unres=(items,upto)=>RES.filter(r=>r<upto&&!items.some(i=>i.n==r)&&!items.some(i=>i.s=='d'&&i.n>r));
+function alloc(v){let n=v.last+1;while(RES.includes(n))n++;if(n>MAX)throw 'FULL';return{n,ahead:v.items.filter(i=>i.s=='w').length+unres(v.items,n).length}}
+const LS={g:k=>JSON.parse(localStorage.getItem('dm/'+k)||'null'),s:(k,v)=>localStorage.setItem('dm/'+k,JSON.stringify(v)),d:k=>localStorage.removeItem('dm/'+k)};
+const DU=[{u:'admin',p:'admin123'}];
+const API=FB?{
+ async getQ(k){const d=await db.collection('q').doc(k).get();return d.exists?d.data():null},
+ async book(k,r){let o;await db.runTransaction(async t=>{const ref=db.collection('q').doc(k),d=await t.get(ref),v=d.exists?d.data():{items:[],last:0},a=alloc(v);v.items.push({n:a.n,s:'w'});t.set(ref,{items:v.items,last:a.n});t.set(db.collection('pd').doc(k+'_'+a.n),{key:k,n:a.n,...r});o=a});return o},
+ async updQ(k,fn){await db.runTransaction(async t=>{const ref=db.collection('q').doc(k),d=await t.get(ref);t.set(ref,fn(d.exists?d.data():{items:[],last:0}))})},
+ async pd(k){const s=await db.collection('pd').where('key','==',k).get(),o={};s.forEach(d=>o[d.data().n]=d.data());return o},
+ async meta(){const d=await db.collection('meta').doc('settings').get();return d.exists?d.data():{}},
+ async setMeta(m){await db.collection('meta').doc('settings').set(m)},
+ async login(id,pw){try{const c=await auth.signInWithEmailAndPassword(EM(id),pw),d=await db.collection('staff').doc(c.user.uid).get();if(d.exists)return d.data().u;await auth.signOut()}catch(e){}return null},
+ async logout(){await auth.signOut()},
+ async users(){const s=await db.collection('staff').get();return s.docs.map(d=>d.data().u)},
+ async addUser(id,pw){const a2=firebase.apps.find(x=>x.name=='s2')||firebase.initializeApp(FB,'s2'),c=await a2.auth().createUserWithEmailAndPassword(EM(id),pw);await a2.auth().signOut();await db.collection('staff').doc(c.user.uid).set({u:id.toLowerCase()})},
+ async clean(){for(let n=31;n<=60;n++){const dt=new Date();dt.setDate(dt.getDate()-n);for(const sl of SL){const k=ds(dt)+'_'+sl.id,s=await db.collection('pd').where('key','==',k).get();for(const x of s.docs)await x.ref.delete();await db.collection('q').doc(k).delete()}}}
+}:{
+ async getQ(k){return LS.g('q/'+k)},
+ async book(k,r){const v=LS.g('q/'+k)||{items:[],last:0},a=alloc(v);v.items.push({n:a.n,s:'w'});v.last=a.n;LS.s('q/'+k,v);const p=LS.g('pd/'+k)||{};p[a.n]={key:k,n:a.n,...r};LS.s('pd/'+k,p);return a},
+ async updQ(k,fn){LS.s('q/'+k,fn(LS.g('q/'+k)||{items:[],last:0}))},
+ async pd(k){return LS.g('pd/'+k)||{}},
+ async meta(){return LS.g('meta')||{}},
+ async setMeta(m){LS.s('meta',m)},
+ async login(id,pw){const x=(LS.g('users')||DU).find(x=>x.u==id.toLowerCase()&&x.p==pw);return x?x.u:null},
+ async logout(){},
+ async users(){return(LS.g('users')||DU).map(x=>x.u)},
+ async addUser(id,pw){const u=LS.g('users')||DU.slice();u.push({u:id.toLowerCase(),p:pw});LS.s('users',u)},
+ async clean(){for(let n=31;n<=60;n++){const dt=new Date();dt.setDate(dt.getDate()-n);for(const sl of SL){const k=ds(dt)+'_'+sl.id;LS.d('q/'+k);LS.d('pd/'+k)}}}
+};
+const getMeta=async()=>{const m=await API.meta();m.closures=m.closures||[];m.notice=m.notice||'';return m};
+if(auth)auth.onAuthStateChanged(async u=>{me=null;if(u){try{const d=await db.collection('staff').doc(u.uid).get();if(d.exists)me=d.data().u}catch(e){}}if(view=='admin'&&!me)view='login';render()});
+
+/* ---- slot logic: running slot + the next one only ---- */
+async function openSlots(){const n=new Date(),seq=[];
+ for(let d=0;d<3;d++)for(const sl of SL){const dt=new Date(n.getFullYear(),n.getMonth(),n.getDate()+d);seq.push({dt,sl})}
+ const at=(x,h)=>{const z=new Date(x.dt);z.setHours(Math.floor(h),(h%1)*60,0,0);return z};
+ const live=seq.filter(x=>at(x,x.sl.e)>n).map(x=>({...x,key:ds(x.dt)+'_'+x.sl.id}));
+ const out=[live[0]];
+ if(at(live[0],live[0].sl.s)<=n){const v=await API.getQ(live[0].key);if(v&&v.items.some(i=>i.s=='d'))out.push(live[1])}
+ return out}
+const closedMsg=(m,date)=>{const c=m.closures.find(c=>date>=c.from&&date<=c.to);return c?c.msg:null};
+const etaOf=(x,ahead)=>{const st=new Date(x.dt);st.setHours(Math.floor(x.sl.s),0,0,0);const e=new Date(Math.max(Date.now(),st.getTime())+ahead*MIN_PER*60000);return e};
+
+function go(v){view=v;drawer.classList.remove('o');render()}
+function drawerHtml(){drawer.innerHTML=`<button onclick="go('home')">🏠 ${t('home')}</button>`+(me?`<button onclick="go('admin')">🩺 Admin</button><button onclick="me=null;API.logout();go('home')">${t('logout')}</button>`:`<button onclick="go('login')">🔐 ${t('login')}</button>`)}
+function toggleLang(){lang=lang=='hi'?'en':'hi';localStorage.lang=lang;render()}
+function pruneTks(){tks=tks.filter(k=>endOf(k)>new Date());localStorage.tks=JSON.stringify(tks)}
+async function render(){pruneTks();lg.innerHTML=lang=='hi'?'हिं | <span style="opacity:.5">En</span>':'<span style="opacity:.5">हिं</span> | En';ttl.textContent='🏥 '+t('clinic');drawerHtml();const f={home,book,status,login,admin}[view];app.innerHTML='';await f()}
+
+async function home(){const m=await getMeta();
+ app.innerHTML=`<h2>${t('welcome')}</h2><p class="sm">${t('time')}</p>${m.notice?`<div class="warn">📢 ${esc(m.notice)}</div>`:''}
+ <button class="big" onclick="go('book')">🩺 ${t('chk')}</button>
+ <button class="big" id="sb" ${tks.length?'':'disabled'} onclick="go('status')">🔢 ${t('stat')}</button>${insHtml()}`}
+
+async function book(){const m=await getMeta(),os=await openSlots();
+ const opts=os.map((x,i)=>`<option value="${i}">${ds(x.dt)} • ${slotName(x.sl)}</option>`).join('');
+ app.innerHTML=`<button class="ghost" onclick="go('home')">${t('back')}</button><div class="card" style="margin-top:12px">
+ ${m.notice?`<div class="warn">📢 ${esc(m.notice)}</div>`:''}
+ <label>${t('slot')}</label><select id="sl">${opts}</select>
+ <label>${t('name')}</label><input id="nm" autocomplete="name">
+ <label>${t('mob')}</label><input id="mb" type="tel" maxlength="10" inputmode="numeric">
+ <label>${t('seen')}</label><select id="rp"><option value="0">${t('no')}</option><option value="1">${t('yes')}</option></select>
+ <button class="btn" style="width:100%" onclick="doBook()">${t('book')}</button><div id="msg" style="margin-top:12px"></div></div>`}
+async function doBook(){const m=await getMeta(),x=(await openSlots())[+sl.value],nm_=nm.value.trim(),mb_=mb.value.trim();
+ const say=(h,w)=>msg.innerHTML=`<div class="${w?'warn':'card'}">${h}</div>`+(w?'':insHtml());
+ if(!nm_||nm_.length>60||!/^\d{10}$/.test(mb_))return say(t('bad'),1);
+ const cm=closedMsg(m,ds(x.dt));if(cm)return say('🚫 '+t('closed')+': '+esc(cm),1);
+ if(tks.filter(k=>k.key==x.key).length>=3)return say(t('lim'),1);
+ if(tks.some(k=>k.key==x.key&&k.mb==mb_&&k.nm.toLowerCase()==nm_.toLowerCase()))return say(t('dup'),1);
+ try{const a=await API.book(x.key,{nm:nm_,mb:mb_,r:rp.value=='1',dv:DV}),n=a.n;
+  tks.push({key:x.key,n,nm:nm_,mb:mb_,date:ds(x.dt),sid:x.sl.id});localStorage.tks=JSON.stringify(tks);
+  say('✅ '+esc((()=>{const e=etaOf(x,a.ahead);return t('conf')(n,ds(x.dt),fmt(e.getHours()+e.getMinutes()/60),Math.max(0,Math.round((e-Date.now())/60000)))})()))}
+ catch(e){say(e=='FULL'?t('full'):esc(e.message||e),1)}}
+
+async function status(){pruneTks();if(!tks.length)return app.innerHTML=`<div class="warn">${t('notk')}</div>`;
+ let h=`<button class="ghost" onclick="go('home')">${t('back')}</button>`;
+ for(const k of tks){const v=await API.getQ(k.key),it=v?v.items:[],mine=it.find(i=>i.n==k.n),pend=it.filter(i=>i.s=='w').sort((a,b)=>a.n-b.n),dn=it.filter(i=>i.s=='d').sort((a,b)=>(b.dt||0)-(a.dt||0)||b.n-a.n),cur=dn.length?dn[0].n:(pend.length?pend[0].n:null),ahead=pend.filter(i=>i.n<k.n).length+unres(it,k.n).length;
+ h+=`<div class="card" style="margin-top:12px"><div class="sm">${esc(k.nm)} • ${k.date} • ${slotName(SL.find(s=>s.id==k.sid))}</div>
+ <p>${t('your')}</p><div class="num">${k.n}</div><p>${t('cur')}</p><div class="num">${cur??t('nonow')}</div>
+ ${mine&&mine.s=='x'?`<p>🚫 ${t('cx')}</p>`:mine&&mine.s=='d'?`<p>✅ ${t('treated')}</p>`:`<p>${t('ahead')}: <b>${ahead}</b></p>`}</div>`}
+ app.innerHTML=h;clearTimeout(window._p);window._p=setTimeout(()=>{if(view=='status')status()},20000)}
+
+async function login(){app.innerHTML=`<div class="card"><label>${t('uid')}</label><input id="u" autocapitalize="none"><label>${t('pw')}</label><input id="p" type="password"><button class="btn" style="width:100%" onclick="doLogin()">${t('go')}</button><div id="msg" class="warn" style="display:none;margin-top:12px">${t('wrong')}</div></div>`}
+async function doLogin(){const r=await API.login(u.value.trim(),p.value);if(r){me=r;cleanup();go('admin')}else msg.style.display='block'}
+async function cleanup(){const k='clean',today=ds(new Date());if(localStorage[k]==today)return;try{await API.clean();localStorage[k]=today}catch(e){}}
+
+let tab='queue',aslot=null;
+async function admin(){if(!me)return go('login');const m=await getMeta(),os=await openSlots();
+ const list=[];for(let d=-1;d<=2;d++)for(const sl of SL){const dt=new Date();dt.setDate(dt.getDate()+d);list.push({dt,sl,key:ds(dt)+'_'+sl.id})}
+ aslot=aslot||os[0].key;
+ let h=`<div class="tabs">${['queue','notice','users'].map(k=>`<button class="ghost ${tab==k?'on':''}" onclick="tab='${k}';admin()">${t(k)}</button>`).join('')}</div>`;
+ if(tab=='queue'){const v=(await API.getQ(aslot))||{items:[]},pd=await API.pd(aslot),it=v.items.map(i=>({...i,...(pd[i.n]||{})})),
+  W=it.filter(i=>i.s=='w').concat(unres(v.items,99).map(n=>({n,res:true,s:'w'}))).sort((a,b)=>a.n-b.n),
+  Dn=it.filter(i=>i.s=='d').sort((a,b)=>(b.dt||0)-(a.dt||0)),Cx=it.filter(i=>i.s=='x'&&!i.res),dc={},
+  nmo=i=>i.res?'🔒 '+t('resv'):esc(i.nm||'?')+(i.r?' (R)':'');
+  it.forEach(i=>{if(i.s!='x'&&i.dv)dc[i.dv]=(dc[i.dv]||0)+1});
+  h+=`<select onchange="aslot=this.value;admin()">${list.map(x=>`<option value="${x.key}" ${x.key==aslot?'selected':''}>${ds(x.dt)} • ${slotName(x.sl)}</option>`).join('')}</select>
+  <div class="card"><b>${t('pending')}: ${W.length}</b> • ${t('booked')}: ${it.filter(i=>!i.res&&i.s!='x').length}/${MAX-RES.length}${W.length?'':`<p class="sm">${t('empty')}</p>`}
+  ${W.map(p=>`<div class="row"><b>${p.n}</b><span>${nmo(p)}<br><small>${esc(p.mb||'')}${p.dv&&dc[p.dv]>1?' 📱×'+dc[p.dv]:''}</small></span><button class="btn" onclick="setS(${p.n},'d')">✔ ${t('treat')}</button><button class="ghost" onclick="setS(${p.n},'x')">✖</button></div>`).join('')}</div>
+  ${Dn.length?`<div class="card sm"><b>${t('tdone')}</b>${Dn.map(p=>`<div class="row done"><b>${p.n}</b><span>${nmo(p)} ${esc(p.mb||'')}</span></div>`).join('')}</div>`:''}${Cx.length?`<div class="card sm"><b>${t('cx')}</b>${Cx.map(p=>`<div class="row done"><b>${p.n}</b><span>${nmo(p)} ${esc(p.mb||'')}</span></div>`).join('')}</div>`:''}`}
+ if(tab=='notice'){h+=`<div class="card"><label>${t('ntxt')}</label><textarea id="nt" rows="3">${esc(m.notice)}</textarea><button class="btn" onclick="saveNotice()">${t('save')}</button></div>
+  <div class="card"><b>${t('closeTitle')}</b><br><label>${t('from')}</label><input type="date" id="cf"><label>${t('to')}</label><input type="date" id="ct"><label>${t('cmsg')}</label><input id="cmg"><button class="btn" onclick="addClosure()">${t('add')}</button>
+  ${m.closures.map((c,i)=>`<div class="row"><span>${c.from} → ${c.to}<br><small>${esc(c.msg)}</small></span><button class="ghost" onclick="delClosure(${i})">${t('del')}</button></div>`).join('')}</div>`}
+ if(tab=='users'){const us=await API.users();h+=`<div class="card"><b>${t('newu')}</b><label>${t('uid')}</label><input id="nu" autocapitalize="none"><label>${t('pw')}</label><input id="np" type="password"><button class="btn" onclick="addUser()">${t('save')}</button>
+  ${us.map(x=>`<div class="row"><span>👤 ${esc(x)}</span></div>`).join('')}</div>`}
+ app.innerHTML=h;clearTimeout(window._a);if(tab=='queue')window._a=setTimeout(()=>{if(view=='admin'&&tab=='queue')admin()},10000)}
+async function setS(n,s){if(s=='x'&&!confirm(t('sure')))return;await API.updQ(aslot,v=>{let i=v.items.find(x=>x.n==n);if(!i){i={n,res:true};v.items.push(i)}i.s=s;i.dt=Date.now();return v});admin()}
+async function saveNotice(){const m=await getMeta();m.notice=nt.value.trim();await API.setMeta(m);alert(t('saved'))}
+async function addClosure(){if(!cf.value||!ct.value)return;const m=await getMeta();m.closures.push({from:cf.value,to:ct.value,msg:cmg.value.trim()||t('closed')});await API.setMeta(m);admin()}
+async function delClosure(i){const m=await getMeta();m.closures.splice(i,1);await API.setMeta(m);admin()}
+async function addUser(){const a=nu.value.trim().toLowerCase(),b=np.value;if(!/^[a-z0-9._-]{3,20}$/.test(a)||b.length<6)return alert(t('uhint'));try{await API.addUser(a,b);alert(t('reuse'));admin()}catch(e){alert(e.message||e)}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view=='status')status()});
+render();
+</script></body></html>
