@@ -34,15 +34,7 @@ label{font-size:14px;font-weight:600}.btn{padding:12px 16px;border:0;border-radi
 <script>
 /* ===== SETUP: paste your Firebase web config here to make it LIVE for all patients.
    Leave null = demo mode (data only on this phone's browser). ===== */
-const FB={
-  apiKey: "AIzaSyCktywiqISfeDG2XuzvDORpZjq763Y8phE",
-  authDomain: "trimurti-clinic-71bb4.firebaseapp.com",
-  projectId: "trimurti-clinic-71bb4",
-  storageBucket: "trimurti-clinic-71bb4.firebasestorage.app",
-  messagingSenderId: "893562147272",
-  appId: "1:893562147272:web:ef8be78675df4dee2170fd"
-};
-// e.g. {apiKey:"...",authDomain:"...",projectId:"..."}
+const FB = null; // e.g. {apiKey:"...",authDomain:"...",projectId:"..."}
 
 var ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const SL=[{id:1,s:10,e:13},{id:2,s:19,e:22}], MAX=45, RES=[6,11,16,21,26,31,36,41], MIN_PER=4;
@@ -72,7 +64,7 @@ const API=FB?{
  async pd(k){const s=await db.collection('pd').where('key','==',k).get(),o={};s.forEach(d=>o[d.data().n]=d.data());return o},
  async meta(){const d=await db.collection('meta').doc('settings').get();return d.exists?d.data():{}},
  async setMeta(m){await db.collection('meta').doc('settings').set(m)},
- async login(id,pw){try{const c=await auth.signInWithEmailAndPassword(EM(id),pw),d=await db.collection('staff').doc(c.user.uid).get();if(d.exists)return d.data().u;await auth.signOut()}catch(e){}return null},
+ async login(id,pw){window._le='';try{const c=await auth.signInWithEmailAndPassword(EM(id),pw),d=await db.collection('staff').doc(c.user.uid).get();if(d.exists)return d.data().u;window._le='staff doc missing for UID '+c.user.uid;await auth.signOut()}catch(e){window._le=e.code||e.message}return null},
  async logout(){await auth.signOut()},
  async users(){const s=await db.collection('staff').get();return s.docs.map(d=>d.data().u)},
  async addUser(id,pw){const a2=firebase.apps.find(x=>x.name=='s2')||firebase.initializeApp(FB,'s2'),c=await a2.auth().createUserWithEmailAndPassword(EM(id),pw);await a2.auth().signOut();await db.collection('staff').doc(c.user.uid).set({u:id.toLowerCase()})},
@@ -84,7 +76,7 @@ const API=FB?{
  async pd(k){return LS.g('pd/'+k)||{}},
  async meta(){return LS.g('meta')||{}},
  async setMeta(m){LS.s('meta',m)},
- async login(id,pw){const x=(LS.g('users')||DU).find(x=>x.u==id.toLowerCase()&&x.p==pw);return x?x.u:null},
+ async login(id,pw){const x=(LS.g('users')||DU).find(x=>x.u==id.toLowerCase()&&x.p==pw);return x?x.u:(window._le='demo mode: Firebase config (FB) not set',null)},
  async logout(){},
  async users(){return(LS.g('users')||DU).map(x=>x.u)},
  async addUser(id,pw){const u=LS.g('users')||DU.slice();u.push({u:id.toLowerCase(),p:pw});LS.s('users',u)},
@@ -144,7 +136,7 @@ async function status(){pruneTks();if(!tks.length)return app.innerHTML=`<div cla
  app.innerHTML=h;clearTimeout(window._p);window._p=setTimeout(()=>{if(view=='status')status()},20000)}
 
 async function login(){app.innerHTML=`<div class="card"><label>${t('uid')}</label><input id="u" autocapitalize="none"><label>${t('pw')}</label><input id="p" type="password"><button class="btn" style="width:100%" onclick="doLogin()">${t('go')}</button><div id="msg" class="warn" style="display:none;margin-top:12px">${t('wrong')}</div></div>`}
-async function doLogin(){const r=await API.login(u.value.trim(),p.value);if(r){me=r;cleanup();go('admin')}else msg.style.display='block'}
+async function doLogin(){const r=await API.login(u.value.trim(),p.value);if(r){me=r;cleanup();go('admin')}else{msg.style.display='block';msg.textContent=t('wrong')+(window._le?' ['+window._le+']':'')}}
 async function cleanup(){const k='clean',today=ds(new Date());if(localStorage[k]==today)return;try{await API.clean();localStorage[k]=today}catch(e){}}
 
 let tab='queue',aslot=null;
